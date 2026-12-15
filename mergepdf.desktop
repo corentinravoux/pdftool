@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=mergepdf
+GenericName=PDF merger
+Comment=Merge two PDFs, keeping only the pages you pick
+Exec=mergepdf %F
+Icon=application-pdf
+Terminal=false
+Categories=Office;
+MimeType=application/pdf;
+Keywords=pdf;merge;pages;
