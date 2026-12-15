@@ -7,11 +7,14 @@ A small desktop app that merges two PDFs, keeping only the pages you pick.
 
 ## What it does
 
-Open a first and a second PDF. Each shows its pages as thumbnails, all
-selected: click a page to drop it or take it back, or type a selection such as
-`1-3, 5, 8-` in the *Pages* field. **Merge and save…** writes the selected
-pages of the first PDF, then those of the second, to a new file. Leave one side
-empty to extract pages from a single PDF.
+Open a first and a second PDF (**Open…**, or drop a file onto a column). Each
+shows its pages as thumbnails, all kept: kept pages are framed in gold, dropped
+pages are dimmed and struck through. Click a page to drop it or take it back,
+or type a selection such as `1-3, 5, 8-` in the *Pages* field. The bar at the
+bottom counts what will be written (`82 + 74  156 pages`); the button between
+the columns swaps their order. **Merge and save…** writes the kept pages of the
+first PDF, then those of the second, to a new file. Leave one side empty to
+extract pages from a single PDF.
 
 Built with Qt (PySide6) for the window and thumbnails and
 [pypdf](https://github.com/py-pdf/pypdf) for the merge.
