@@ -1,8 +1,10 @@
 """The edit tab, from the click to the saved file."""
 
 import os
+import sys
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if sys.platform != "win32":  # there, offscreen has no fonts: use the real display
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from pypdf import PdfReader, PdfWriter
@@ -32,6 +34,7 @@ def test_additions_are_saved_where_they_are_shown(tmp_path, monkeypatch, rotatio
 
     window = MainWindow()
     window.show()
+    assert QTest.qWaitForWindowActive(window)
     window.open_paths([source])
     panel = window.edit.panel
     view = panel.view
@@ -40,6 +43,8 @@ def test_additions_are_saved_where_they_are_shown(tmp_path, monkeypatch, rotatio
     click = view.mapFromScene(QPointF(60, 40))
     QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=click)
     QTest.keyClicks(view.viewport(), "Signed here")
+    (text,) = view.additions()
+    assert text.toPlainText() == "Signed here"
     panel.add_picture(tmp_path / "red.png")
     (item,) = view.selected()
     item.setPos(200, 100)
