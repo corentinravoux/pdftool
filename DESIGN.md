@@ -1,6 +1,6 @@
 ---
-name: mergepdf
-description: Two PDFs bound into one; the kept pages are gilt.
+name: pdftool
+description: PDFs bound, cut and signed; what will be written is gilt.
 colors:
   buckram: "#17171A"
   cloth: "#202024"
@@ -100,6 +100,15 @@ components:
   page-box:
     width: "96px"
     height: "136px"
+  tab:
+    backgroundColor: "transparent"
+    textColor: "{colors.muted}"
+    padding: "5px 1px"
+  tab-current:
+    textColor: "{colors.ink}"
+  ink-swatch:
+    rounded: "11px"
+    size: "22px"
   spine-bar:
     backgroundColor: "{colors.buckram}"
     height: "66px"
@@ -110,7 +119,7 @@ components:
     padding: "4px 6px"
 ---
 
-# Design System: mergepdf
+# Design System: pdftool
 
 ## Overview
 
@@ -118,7 +127,7 @@ components:
 
 The window is the binding of a thesis: flat black buckram around two white text blocks, and every kept page is gilt-edged in foil gold. The rendered pages are the only light objects on screen; everything else is near-black cloth in three close values, so the eye goes straight to the documents and to the gold that says which pages will be written. It refuses the category's light toolbar with blue selection rings.
 
-Density is that of a working desktop tool, not a showcase: one window, two equal columns of thumbnails, a narrow rail for the swap button between them, and a single spine bar along the bottom carrying the total and the one primary action. Colour is flat, with no grain, texture, gradient or shadow. The system stays native: Qt Fusion style under its own palette, the system UI font, native file dialogs.
+Density is that of a working desktop tool, not a showcase: one window, three text tabs (Merge, Split, Edit), and in each the pages, one row of tools under them, and a single spine bar along the bottom carrying the total and the one primary action. Merge has two equal columns of thumbnails around a narrow rail for the swap button. Colour is flat, with no grain, texture, gradient or shadow. The system stays native: Qt Fusion style under its own palette, the system UI font, native file dialogs.
 
 State is shown by restyling a page in place (gilt frame or dimmed and struck), never by reflowing the grid. A bad range is reported inline in one alert colour, on a line reserved under the field.
 
@@ -151,7 +160,7 @@ A cool near-black ladder carrying one warm metal and one warm alert.
 - **Page White** (page-white): the paper under every rendered thumbnail.
 
 ### Named Rules
-**The Gilt Rule.** Foil gold means "this will be written" or "write it now". It marks kept pages, their numbers, the total, the primary action and an active drop target; no decorative gold anywhere else.
+**The Gilt Rule.** Foil gold means "this will be written" or "write it now". It marks kept pages, the start of each file of a split, pages with additions and the selected addition, their numbers, the total, the primary action and an active drop target; no decorative gold anywhere else.
 
 **The One Alert Rule.** A single alert colour, shown inline on the reserved line under the field that caused it. Bad input never opens a dialog.
 
@@ -218,6 +227,17 @@ Gently softened rectangles: controls and fields at 5px radius, the grid wells at
 - **Dropped:** the page at 30% opacity, struck by a single 1px ink diagonal from bottom-left to top-right at 80% opacity; its number in muted.
 - **Hover / Focus:** a 1px square outline 5.5px outside the page, hover slate for hover, muted for keyboard focus.
 - **Loading:** a white blank of the page's true size, filled in progressively as pages render.
+
+### Tabs
+- Three words at the top left, 22px apart, without icons: muted, ink on hover, ink with a 2px ink underline for the current one. Never gold: a tab is not something that gets written. Ctrl+1, 2, 3.
+
+### Split Slab (signature)
+- The pages of one future file lie on one continuous slab (line colour, 5px corners at its two ends only) that runs over the rows; 8px of cloth separate two files. The first page carries a 2px gold bar at its left and "File 2 · 5" in gold; the other numbers are ink. Hover shows a muted bar where the cut would be.
+
+### Edit View (signature)
+- A one-column strip of thumbnails (gilt when something was added, ink outline for the current page) beside the pages themselves, one under the other on cloth.
+- **Addition:** a 1.5px gold frame when selected; pictures and signatures have an 8pt gold square at the bottom right to resize them. Nothing around it otherwise: it looks as it will be printed.
+- **Ink swatches:** 22px circles (black, blue, red); the current one has an ink outline.
 
 ### Spine Bar (signature)
 - 66px band on buckram under a 1px rule: muted tracked counts ("82 + 74"), the 22px gold total, a muted status line after saving, and the primary button at the right. With no file loaded it reads "Open or drop two PDFs". The total turns muted and the primary button disables when nothing is kept or any loaded range is rejected.

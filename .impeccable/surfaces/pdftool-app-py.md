@@ -1,13 +1,13 @@
 ---
 version: 1
-slug: "mergepdf-app-py"
-primary_target: "mergepdf/app.py"
+slug: "pdftool-app-py"
+primary_target: "pdftool/app.py"
 related_targets: []
 ---
 
-# Surface: main window (mergepdf/app.py)
+# Surface: main window (pdftool/app.py)
 
-Scope: the single window of mergepdf. Mode: Operate. Platform: Linux desktop, PySide6 Qt Widgets (Fusion style, own palette and stylesheet; native file dialogs).
+Scope: the single window of pdftool (this contract was written for the Merge tab, now pdftool/merge.py; Split and Edit follow it, see DESIGN.md). Mode: Operate. Platform: Linux desktop, PySide6 Qt Widgets (Fusion style, own palette and stylesheet; native file dialogs).
 
 Audience and task: the author, merging two PDFs (long thesis/report parts of 75–85 pages, or short documents with a few swapped pages). Picks pages by clicking thumbnails or typing ranges, then Merge and save. Confirmed additions: summary line, drop a PDF onto a panel, swap button. Must not feel decorative, generic-web, or non-native.
 

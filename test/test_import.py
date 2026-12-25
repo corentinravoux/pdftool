@@ -1,7 +1,7 @@
 import re
 
-import mergepdf
+import pdftool
 
 
 def test_version_is_semver():
-    assert re.fullmatch(r"\d+\.\d+\.\d+", mergepdf.__version__)
+    assert re.fullmatch(r"\d+\.\d+\.\d+", pdftool.__version__)
