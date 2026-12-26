@@ -46,7 +46,7 @@ where = ["."]
 include = ["pdftool*"]
 
 [tool.setuptools.package-data]
-pdftool = ["icon.png"]
+pdftool = ["icon.png", "fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["test"]

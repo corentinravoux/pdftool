@@ -2,41 +2,41 @@
 name: pdftool
 description: PDFs bound, cut and signed; what will be written is gilt.
 colors:
-  buckram: "#17171A"
-  cloth: "#202024"
-  rule: "#2A2A2F"
-  line: "#3A3A40"
-  hover: "#55535A"
-  ink: "#E9E6DE"
-  muted: "#8A877F"
-  disabled: "#5C5A55"
+  buckram: "#0F0F0F"
+  cloth: "#1A1A1A"
+  rule: "#383838"
+  line: "#4C4C4C"
+  hover: "#666666"
+  ink: "#F0EFEC"
+  muted: "#A5A49F"
+  disabled: "#7C7C79"
   foil-gold: "#C9A54E"
   foil-gold-light: "#D7B866"
   foil-gold-dark: "#B08F3F"
-  alert: "#E5604A"
+  alert: "#FF7A6E"
   page-white: "#FFFFFF"
 typography:
   total:
-    fontFamily: "system UI font"
+    fontFamily: "Barlow, then the system UI font"
     fontSize: "22px"
-    fontWeight: 700
+    fontWeight: 600
     fontFeature: "tnum"
   title:
-    fontFamily: "system UI font"
+    fontFamily: "Barlow, then the system UI font"
     fontSize: "system size + 1pt"
-    fontWeight: 700
+    fontWeight: 600
   body:
-    fontFamily: "system UI font"
+    fontFamily: "Barlow, then the system UI font"
     fontSize: "system size"
     fontWeight: 400
   counts:
-    fontFamily: "system UI font"
+    fontFamily: "Barlow, then the system UI font"
     fontSize: "system size"
     fontWeight: 400
     letterSpacing: "1px"
     fontFeature: "tnum"
   page-number:
-    fontFamily: "system UI font"
+    fontFamily: "Barlow, then the system UI font"
     fontSize: "system size"
     fontWeight: 400
     fontFeature: "tnum"
@@ -127,7 +127,7 @@ components:
 
 The window is the binding of a thesis: flat black buckram around two white text blocks, and every kept page is gilt-edged in foil gold. The rendered pages are the only light objects on screen; everything else is near-black cloth in three close values, so the eye goes straight to the documents and to the gold that says which pages will be written. It refuses the category's light toolbar with blue selection rings.
 
-Density is that of a working desktop tool, not a showcase: one window, three text tabs (Merge, Split, Edit), and in each the pages, one row of tools under them, and a single spine bar along the bottom carrying the total and the one primary action. Merge has two equal columns of thumbnails around a narrow rail for the swap button. Colour is flat, with no grain, texture, gradient or shadow. The system stays native: Qt Fusion style under its own palette, the system UI font, native file dialogs.
+Density is that of a working desktop tool, not a showcase: one window, three text tabs (Merge, Split, Edit), and in each the pages, one row of tools under them, and a single spine bar along the bottom carrying the total and the one primary action. Merge has two equal columns of thumbnails around a narrow rail for the swap button. Colour is flat, with no grain, texture, gradient or shadow. The system stays native: Qt Fusion style under its own palette, Barlow, native file dialogs.
 
 State is shown by restyling a page in place (gilt frame or dimmed and struck), never by reflowing the grid. A bad range is reported inline in one alert colour, on a line reserved under the field.
 
@@ -140,7 +140,7 @@ State is shown by restyling a page in place (gilt frame or dimmed and struck), n
 
 ## Colors
 
-A cool near-black ladder carrying one warm metal and one warm alert.
+A neutral near-black ladder, shared with the other apps, carrying one warm metal and one warm alert.
 
 ### Primary
 - **Foil Gold** (foil-gold): the gilt frame around each kept page, the kept page's number, the page total in the spine bar, the fill of the "Merge and save…" button, and the drop-target outline of a grid while a PDF is dragged over it. Lighter **Foil Gold Light** (foil-gold-light) is the primary button's hover; **Foil Gold Dark** (foil-gold-dark) its pressed state.
@@ -166,14 +166,14 @@ A cool near-black ladder carrying one warm metal and one warm alert.
 
 ## Typography
 
-**Body Font:** system UI font (Qt default application font)
+**Body Font:** Barlow at the system size, bundled in `pdftool/fonts` (the system UI font draws the signs it lacks)
 **Label/Mono Font:** system fixed font (`QFontDatabase.FixedFont`), for the page-range fields only
 
-**Character:** a native, unbranded sans that lets the documents speak; the fixed face makes typed ranges read as data.
+**Character:** a plain sans that lets the documents speak; the fixed face makes typed ranges read as data.
 
 ### Hierarchy
-- **Total** (700, 22px, tabular figures): the page total in the spine bar ("156 pages"), in foil gold; muted when nothing is kept or while any loaded panel holds a rejected range.
-- **Title** (700, system size + 1pt): the file name heading each column; muted when the column is empty and shows its role ("First PDF").
+- **Total** (600, 22px, tabular figures): the page total in the spine bar ("156 pages"), in foil gold; muted when nothing is kept or while any loaded panel holds a rejected range.
+- **Title** (600, system size + 1pt): the file name heading each column; muted when the column is empty and shows its role ("First PDF").
 - **Body** (400, system size): labels, buttons, status text.
 - **Counts** (400, system size, 1px tracking, tabular figures, muted): the per-file breakdown "82 + 74" beside the total.
 - **Page Number** (400, system size, tabular figures): under each thumbnail, gold when kept, muted when dropped.
@@ -253,7 +253,7 @@ Gently softened rectangles: controls and fields at 5px radius, the grid wells at
 - **Do** use tabular figures for every count and page number.
 - **Do** report a bad range inline on the reserved 18px line under its field, outline and text in alert (alert), and block Merge until it is fixed.
 - **Do** keep secondary controls transparent and outlined (line, 5px radius); one filled button per window.
-- **Do** use the system UI font and native file dialogs; the system fixed font only for page ranges.
+- **Do** use Barlow and native file dialogs; the system fixed font only for page ranges.
 
 ### Don't:
 - **Don't** add shadows, grain, texture or gradients; depth is flat value steps of buckram, cloth and rule.

@@ -1,20 +1,22 @@
 """Black buckram theme: flat black cloth, white pages, foil gold for what is kept."""
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QPalette
+from pathlib import Path
 
-BUCKRAM = "#17171A"  # window ground
-CLOTH = "#202024"  # work areas, fields
-RULE = "#2A2A2F"  # separators, pressed
-LINE = "#3A3A40"  # control outlines
-HOVER = "#55535A"  # hover outlines, scrollbar hover
-INK = "#E9E6DE"  # text
-MUTED = "#8A877F"  # secondary text
-DISABLED = "#5C5A55"
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
+
+BUCKRAM = "#0F0F0F"  # window ground
+CLOTH = "#1A1A1A"  # work areas, fields
+RULE = "#383838"  # separators, pressed
+LINE = "#4C4C4C"  # control outlines
+HOVER = "#666666"  # hover outlines, scrollbar hover
+INK = "#F0EFEC"  # text
+MUTED = "#A5A49F"  # secondary text
+DISABLED = "#7C7C79"
 GOLD = "#C9A54E"  # what will be written and the one primary action, nothing else
 GOLD_LIGHT = "#D7B866"
 GOLD_DARK = "#B08F3F"
-ALERT = "#E5604A"  # a bad page range or an unreadable file
+ALERT = "#FF7A6E"  # a bad page range or an unreadable file
 
 STYLESHEET = f"""
 QToolTip {{ color: {INK}; background: {CLOTH}; border: 1px solid {LINE}; padding: 4px 6px; }}
@@ -118,5 +120,10 @@ def apply(app):
     app.setStyle("Fusion")
     if hasattr(app.styleHints(), "setColorScheme"):  # dark title bar on Windows
         app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
+    for file in (Path(__file__).parent / "fonts").glob("*.ttf"):
+        QFontDatabase.addApplicationFont(str(file))
+    font = app.font()
+    font.setFamilies(["Barlow", *font.families()])
+    app.setFont(font)
     app.setPalette(palette())
     app.setStyleSheet(STYLESHEET)
