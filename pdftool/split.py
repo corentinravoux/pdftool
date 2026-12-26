@@ -1,84 +1,87 @@
 """Split tab: one PDF, cut into files at the pages where a new one starts."""
 
-from PySide6.QtCore import QRect, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import (
     QFileDialog,
     QLabel,
+    QMessageBox,
     QSpinBox,
     QStyle,
     QVBoxLayout,
     QWidget,
 )
 
-from . import look
+from . import style
 from .core import split_paths, split_pdf, split_ranges
-from .merge import SIDE, RangePanel
-from .widgets import (
-    DECORATION,
-    PAGE_LEFT,
-    PAGE_TOP,
-    Page,
-    PageDelegate,
-    Result,
-    ask,
-    draw_mark,
-    plural,
-    tab_button,
-    tell_failure,
-)
+from .merge import RangePanel
+from .widgets import PageDelegate, Spine, plural, tab_button
 
 STARTS = Qt.ItemDataRole.UserRole  # number of the file a page starts, or None
+ENDS = Qt.ItemDataRole.UserRole + 1  # True on the last page of a file
 
 
 class CutDelegate(PageDelegate):
-    """A mark stands before the page where a new file starts; its number says which."""
+    """The pages of one file lie on one slab; its first page carries its name."""
 
     def draw(self, painter, option, index, page, number):
-        starts = index.data(STARTS)
-        painter.drawPixmap(page, index.data(DECORATION))
-        x, y = option.rect.x() + 0.5, option.rect.y() + PAGE_TOP - 8
-        if starts and starts > 1:
-            draw_mark(painter, x, y)
-        elif index.row() and option.state & QStyle.StateFlag.State_MouseOver:
-            bar = QRectF(x + 1.5, y + 8, 2, 120)  # where the cut would be
-            painter.fillRect(bar, QColor(look.color("muted")))
-        if not option.state & QStyle.StateFlag.State_MouseOver:
+        starts, ends = index.data(STARTS), index.data(ENDS)
+        cell = QRectF(option.rect)
+        slab = cell.adjusted(4 if starts else 0, 1, -4 if ends else 0, -3)
+        # Rounded only at the two ends of a file: elsewhere the slab runs on.
+        shape = QPainterPath()
+        shape.setFillRule(Qt.FillRule.WindingFill)
+        shape.addRoundedRect(slab, 5, 5)
+        if not starts:
+            shape.addRect(slab.adjusted(0, 0, -slab.width() / 2, 0))
+        if not ends:
+            shape.addRect(slab.adjusted(slab.width() / 2, 0, 0, 0))
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillPath(shape.simplified(), QColor(style.LINE))
+        painter.drawPixmap(page, index.data(Qt.ItemDataRole.DecorationRole))
+        if starts:
+            painter.fillRect(
+                QRectF(slab.x(), slab.y() + 5, 2, slab.height() - 10),
+                QColor(style.GOLD),
+            )
+        elif option.state & QStyle.StateFlag.State_MouseOver:
+            painter.fillRect(
+                QRectF(cell.x(), cell.y() + 6, 2, cell.height() - 14),
+                QColor(style.MUTED),
+            )
+        if option.state & QStyle.StateFlag.State_HasFocus:
             self.ring(painter, option, page)
-        strong = f"file {starts}" if starts else ""
-        self.write(painter, option, number, index.data(), strong)
+        painter.setPen(QColor(style.GOLD if starts else style.INK))
+        text = f"File {starts}  ·  {index.data()}" if starts else index.data()
+        painter.drawText(number, Qt.AlignmentFlag.AlignHCenter, text)
 
 
 class SplitPanel(RangePanel):
     """The selected pages are those where a new file starts."""
 
     delegate = CutDelegate
-    FIELD = (130, 340)
 
     def __init__(self):
         super().__init__("PDF to split", "New file at pages", "4, 9")
         self.grid.setAccessibleName("Pages of the PDF; select where a new file starts")
         self.range.setAccessibleName("Pages where a new file starts")
-        self.every = look.role(QSpinBox(), "small")
+        self.every = QSpinBox()
         self.every.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
         self.every.setRange(1, 9999)
-        self.every.setFixedWidth(56)
+        self.every.setFixedWidth(52)
         self.every.setAccessibleName("Number of pages per file")
-        self.footer.addSpacing(look.SPACE["l"])
+        self.footer.addSpacing(12)
         self.footer.addWidget(QLabel("or every"))
         self.footer.addWidget(self.every)
         self.footer.addWidget(QLabel("pages"))
-        self.footer.addWidget(look.role(tab_button("Cut", self.cut_every), "small"))
-        self.footer.addStretch(1)
-        clear = tab_button("Remove the cuts", self.grid.clearSelection)
-        self.footer.addWidget(look.role(clear, "link"))
+        self.footer.addWidget(tab_button("Cut", self.cut_every))
+        self.footer.addSpacing(12)
+        self.footer.addWidget(tab_button("No cut", self.grid.clearSelection))
 
     def loaded(self):
         # The first page always starts a file: there is nothing to choose.
         first = self.grid.item(0)
         first.setFlags(first.flags() & ~Qt.ItemFlag.ItemIsSelectable)
-        pages = plural(self.grid.count(), "page")
-        self.count.setText(f"{pages}. Click each page where a new file starts.")
         self.select([])
 
     def cut_every(self):
@@ -101,80 +104,37 @@ class SplitPanel(RangePanel):
             for i in pages:
                 item = self.grid.item(i)
                 item.setData(STARTS, number if i == pages[0] else None)
+                item.setData(ENDS, i == pages[-1])
         self.grid.blockSignals(False)
         super().selection_changed()
 
 
-class NewFiles(QWidget):
-    """The names of the new files with their number of pages; the last one always."""
-
-    GAP = 36
-    WIDEST = 220
-
+class SplitPage(QWidget):
     def __init__(self):
         super().__init__()
-        self.files = []  # name and number of pages
-        self.setFixedHeight(48)
-
-    def show_files(self, files):
-        self.files = files
-        self.setToolTip("\n".join(f"{name}: {pages}" for name, pages in files[:40]))
-        self.update()
-
-    def paintEvent(self, event):
-        if not self.files:
-            return
-        painter = QPainter(self)
-        painter.setPen(QColor(look.color("ink")))
-        metrics = self.fontMetrics()
-        widest = max(metrics.horizontalAdvance(name) for name, _ in self.files)
-        width = min(max(widest, 60), self.WIDEST) + 2
-        room = max(1, (self.width() + self.GAP) // (width + self.GAP))
-        shown = list(self.files)
-        if len(shown) > room:  # the last column but one says "…"
-            head = max(0, room - 2)
-            dots = [("…", "")] if room > 1 else []
-            shown = [*shown[:head], *dots, shown[-1]]
-        for i, (name, pages) in enumerate(shown):
-            x = i * (width + self.GAP)
-            name = metrics.elidedText(name, Qt.TextElideMode.ElideMiddle, width)
-            painter.setFont(self.font())
-            painter.drawText(QRect(x, 8, width, 20), Qt.AlignmentFlag.AlignLeft, name)
-            painter.setFont(look.font("small"))
-            painter.drawText(QRect(x, 28, width, 20), Qt.AlignmentFlag.AlignLeft, pages)
-
-
-class SplitPage(Page):
-    def __init__(self):
-        super().__init__("Split and save…")
         self.panel = SplitPanel()
         self.panel.changed.connect(self.update_summary)
-        self.new_files = NewFiles()
-        self.result = Result("The new files", self.new_files)
+        self.spine = Spine("Split and save…", self.save)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
         row = QVBoxLayout()
-        row.setContentsMargins(SIDE - PAGE_LEFT, 0, SIDE, 0)
+        row.setContentsMargins(20, 0, 20, 0)
         row.addWidget(self.panel)
-        self.column.addLayout(row, 1)
-        self.column.addWidget(self.result)
-        self.first = self.panel.grid  # gets the keyboard with the tab
+        layout.addLayout(row, 1)
+        layout.addWidget(self.spine)
         self.update_summary()
 
     def update_summary(self):
-        sizes = [len(p) for p in self.panel.ranges()] if self.panel.document else []
-        if len(sizes) < 2:
-            self.result.title.setText("The new files")
-            self.result.note.setText("No cut yet." if sizes else "Open or drop a PDF.")
-            self.new_files.show_files([])
-            self.set_ready(False)
+        if not self.panel.document:
+            self.spine.show_summary("Open or drop a PDF", "", False)
             return
-        source = self.panel.document.path
-        names = [path.name for path in split_paths("", source.stem, len(sizes))]
-        self.result.title.setText(f"{len(sizes)} new files")
-        self.result.note.clear()
-        self.new_files.show_files(
-            [(name, plural(size, "page")) for name, size in zip(names, sizes)]
-        )
-        self.set_ready(self.panel.valid)
+        sizes = [len(pages) for pages in self.panel.ranges()]
+        if len(sizes) == 1:
+            self.spine.show_summary("Click the page where a new file starts", "", False)
+            return
+        shown = " + ".join(map(str, sizes[:8])) + (" + …" if len(sizes) > 8 else "")
+        self.spine.show_summary(shown, plural(len(sizes), "file"), self.panel.valid)
 
     def save(self):
         if not self.panel.text_to_selection():
@@ -192,20 +152,21 @@ class SplitPage(Page):
         existing = [path.name for path in outputs if path.exists()]
         if existing:
             names = ", ".join(existing[:5]) + ("…" if len(existing) > 5 else "")
-            if not ask(
+            answer = QMessageBox.question(
                 self,
-                "Replace the files?",
+                "Replace files?",
                 f"{plural(len(existing), 'file')} already in this folder "
-                f"would be replaced: {names}",
-                "Replace",
-                "Keep them",
-            ):
+                f"will be replaced: {names}",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
                 return
         try:
             split_pdf(self.panel.document.file(), ranges, outputs)
         except Exception as error:  # show any pypdf or file error to the user
-            tell_failure(self, "The new files could not be written", error)
+            QMessageBox.critical(self, "Split failed", str(error))
             return
-        self.show_saved(
+        self.spine.show_saved(
             f"Saved {outputs[0].name} to {outputs[-1].name}", outputs[0].parent
         )
