@@ -3,9 +3,9 @@ requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "mergepdf"
+name = "pdftool"
 dynamic = ["version"]
-description = "Simple desktop app to merge two PDFs with page selection"
+description = "Desktop app to merge, split and edit PDFs, on Linux and Windows"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -13,36 +13,40 @@ license-files = ["LICENSE"]
 authors = [
     {name = "Corentin Ravoux", email = "corentin.ravoux.research@gmail.com"},
 ]
-keywords = ["pdf", "merge", "desktop", "qt"]
+keywords = ["pdf", "merge", "split", "sign", "desktop", "qt"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",
     "Environment :: X11 Applications :: Qt",
+    "Environment :: Win32 (MS Windows)",
     "Intended Audience :: End Users/Desktop",
     "Topic :: Office/Business",
 ]
 dependencies = [
-    "PySide6>=6.5",
-    "pypdf>=4",
+    "PySide6>=6.6",
+    "pypdf[crypto]>=4",
 ]
 
 [project.gui-scripts]
-mergepdf = "mergepdf.app:main"
+pdftool = "pdftool.app:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=7", "pytest-cov", "ruff"]
 
 [project.urls]
-Homepage = "https://github.com/corentinravoux/mergepdf"
-Repository = "https://github.com/corentinravoux/mergepdf"
-Issues = "https://github.com/corentinravoux/mergepdf/issues"
+Homepage = "https://github.com/corentinravoux/pdftool"
+Repository = "https://github.com/corentinravoux/pdftool"
+Issues = "https://github.com/corentinravoux/pdftool/issues"
 
 [tool.setuptools.dynamic]
-version = {attr = "mergepdf.__version__"}
+version = {attr = "pdftool.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["mergepdf*"]
+include = ["pdftool*"]
+
+[tool.setuptools.package-data]
+pdftool = ["*.svg", "fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["test"]
@@ -64,4 +68,4 @@ tag_name = "v{new_version}"
 message = "Bump version: {current_version} → {new_version}"
 
 [[tool.bumpversion.files]]
-filename = "mergepdf/__init__.py"
+filename = "pdftool/__init__.py"

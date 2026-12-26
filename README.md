@@ -1,47 +1,78 @@
-# mergepdf
+# pdftool
 
-[![tests](https://github.com/corentinravoux/mergepdf/actions/workflows/tests.yml/badge.svg)](https://github.com/corentinravoux/mergepdf/actions/workflows/tests.yml)
+[![tests](https://github.com/corentinravoux/pdftool/actions/workflows/tests.yml/badge.svg)](https://github.com/corentinravoux/pdftool/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A small desktop app that merges two PDFs, keeping only the pages you pick.
+A small desktop app, for Linux and Windows, that merges, splits and edits PDFs.
+Everything stays on your computer.
 
 ## What it does
 
-Open a first and a second PDF (**Open…**, or drop a file onto a column). Each
-shows its pages as thumbnails, all kept: kept pages are framed in gold, dropped
-pages are dimmed and struck through. Click a page to drop it or take it back,
-or type a selection such as `1-3, 5, 8-` in the *Pages* field. The bar at the
-bottom counts what will be written (`82 + 74  156 pages`); the button between
-the columns swaps their order. **Merge and save…** writes the kept pages of the
-first PDF, then those of the second, to a new file. Leave one side empty to
-extract pages from a single PDF.
+The window has three tabs. In each, open a PDF with **Open…** or drop it on the
+window. The original file is never changed unless you choose to replace it.
 
-Built with Qt (PySide6) for the window and thumbnails and
-[pypdf](https://github.com/py-pdf/pypdf) for the merge.
+**Merge** puts two PDFs into one, keeping only the pages you pick. A page left out
+is pale and its number is struck. Click a page to drop it or take it back, or
+type a selection such as `1-3, 5, 8-`. The new file is shown below, with a mark
+where the two PDFs meet. *Swap the two files* changes their order. Leave one side
+empty to extract pages from a single PDF.
+
+**Split** cuts one PDF into several files. Click each page where a new file
+starts, type their numbers, or cut every *n* pages. The names of the new files are
+shown below. They are written in the
+folder you choose, as `name_1.pdf`, `name_2.pdf`…
+
+**Edit** adds things on the pages:
+
+- *Text*: click the button, then the page, and type. Double-click a text to
+  change it.
+- *Picture…*: a logo, a stamp, a scanned signature. Transparent pictures stay
+  transparent.
+- *Signature…*: draw it with the mouse, a pen or a finger.
+
+Drag an addition to move it, pull its corner to resize a picture or a
+signature, and press Delete to remove it. The size and the three inks apply to
+what is selected. Ctrl + wheel zooms. The text already in the PDF cannot be
+changed, and a drawn signature is a picture, not a digital certificate.
+
+The window is dark or light, as the system is.
+
+Built with Qt (PySide6) for the window and
+[pypdf](https://github.com/py-pdf/pypdf) for the files.
 
 ## Install
 
+**Without Python**: download `pdftool-windows.exe` or `pdftool-linux` from the
+[releases](https://github.com/corentinravoux/pdftool/releases) and start it.
+Windows may warn about an unknown publisher, because the file is not signed:
+choose *More info*, then *Run anyway*. On Linux, run `chmod +x pdftool-linux`
+first.
+
+**With Python** (3.10 or later), on both systems:
+
 ```bash
-git clone https://github.com/corentinravoux/mergepdf
-cd mergepdf
+git clone https://github.com/corentinravoux/pdftool
+cd pdftool
 pip install -e .             # or ".[dev]" for the test dependencies
-```
-
-## Usage
-
-```bash
-mergepdf                     # empty window
-mergepdf a.pdf b.pdf         # open both files directly
-python -m mergepdf           # same, without the launcher
 ```
 
 On Linux, add it to the applications menu (and to "Open with" for PDFs):
 
 ```bash
-ln -s "$PWD/mergepdf.desktop" ~/.local/share/applications/
+mkdir -p ~/.local/share/icons/hicolor/scalable/apps
+ln -s "$PWD/pdftool/icon.svg" ~/.local/share/icons/hicolor/scalable/apps/pdftool.svg
+ln -s "$PWD/pdftool.desktop" ~/.local/share/applications/
 ```
 
-Page selections are 1-based: `3` is one page, `2-5` a range, `8-` runs to
+## Usage
+
+```bash
+pdftool                     # empty window
+pdftool a.pdf               # ready in the three tabs, starting with Edit
+pdftool a.pdf b.pdf         # ready to merge
+```
+
+Page selections start at 1: `3` is one page, `2-5` a range, `8-` runs to
 the last page, `-4` starts at the first. Pages keep their document order.
 
 ## Tests
@@ -56,6 +87,9 @@ pytest
 uvx bump-my-version bump patch   # or minor / major: commits + tags v<version>
 git push --follow-tags
 ```
+
+The tag builds the Linux and Windows executables and attaches them to a GitHub
+release (`.github/workflows/app.yml`).
 
 ## License
 

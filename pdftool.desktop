@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=pdftool
+GenericName=PDF tool
+Comment=Merge and split PDFs, add text, pictures or a signature
+Exec=pdftool %F
+Icon=pdftool
+Terminal=false
+Categories=Office;
+MimeType=application/pdf;
+Keywords=pdf;merge;split;edit;sign;signature;pages;
