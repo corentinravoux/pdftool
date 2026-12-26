@@ -1,10 +1,10 @@
-"""Parts shared by the three tabs: the open document, its thumbnails, the spine bar."""
+"""Parts shared by the three tabs: the look of the app, the open document, its thumbnails."""
 
 from io import BytesIO
 from pathlib import Path
 
 from PySide6.QtCore import QBuffer, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtPdf import QPdfDocument, QPdfDocumentRenderOptions
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QListView,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPushButton,
     QSizePolicy,
     QStyle,
@@ -22,16 +23,44 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import style
+from . import look
 
-PAGE_BOX = QSize(96, 136)  # every thumbnail fits in this box
-CELL = QSize(112, 176)  # grid cell: page, gap, page number
+PAGE_BOX = QSize(86, 120)  # every thumbnail fits in this box
+CELL = QSize(104, 157)  # grid cell: page, gap, page number
+PAGE_LEFT = 12  # in a cell; the mark of a cut has its place there
+PAGE_TOP = 10
+NUMBER_TOP = 5  # between a page and its number
 SCROLLBAR_ROOM = 14  # kept free on the right of the grid
-PAGE_TOP = 10  # space above the page box inside a cell
+MARK = QSize(5, 136)  # the bar where two files meet
 RENDER_BATCH = 2  # pages rendered per turn of the event loop
 DECORATION = Qt.ItemDataRole.DecorationRole
 
 
+# --- the look -------------------------------------------------------------------
+def draw_mark(painter, x, y):
+    """The bar where two files meet, or where one is cut."""
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(look.color("mark")))
+    painter.drawRoundedRect(QRectF(x, y, MARK.width(), MARK.height()), 2.5, 2.5)
+    painter.restore()
+
+
+def outline(painter, rect, colour, width, corner=2):
+    """A line around a rectangle, outside it."""
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(QPen(QColor(look.color(colour)), width))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    half = width / 2
+    painter.drawRoundedRect(
+        QRectF(rect).adjusted(-half, -half, half, half), corner, corner
+    )
+    painter.restore()
+
+
+# --- documents and pages ----------------------------------------------------------
 class Document:
     """A PDF read in memory, so that its file can be overwritten while it is open."""
 
@@ -62,6 +91,7 @@ def page_size(doc, index):
 def blank_page(size, dpr):
     pixmap = QPixmap(size * dpr)
     pixmap.setDevicePixelRatio(dpr)
+    # onelook: ok, white paper
     pixmap.fill(Qt.GlobalColor.white)
     return pixmap
 
@@ -69,6 +99,7 @@ def blank_page(size, dpr):
 def render_page(doc, index, size, dpr):
     """Render a page on white at the screen's pixel density."""
     image = QImage(size * dpr, QImage.Format.Format_ARGB32_Premultiplied)
+    # onelook: ok, white paper
     image.fill(Qt.GlobalColor.white)
     painter = QPainter(image)
     options = QPdfDocumentRenderOptions()
@@ -96,12 +127,6 @@ def repolish(widget, **properties):
     widget.style().polish(widget)
 
 
-def named(widget, name):
-    """Give a widget the object name its stylesheet rules select on."""
-    widget.setObjectName(name)
-    return widget
-
-
 def plural(count, word):
     return f"{count} {word}{'' if count == 1 else 's'}"
 
@@ -112,6 +137,66 @@ def tab_button(text, action):
     button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
     button.clicked.connect(action)
     return button
+
+
+class ShortLabel(QLabel):
+    """A label of one line that shortens a long name instead of widening the window."""
+
+    def __init__(self, text=""):
+        super().__init__()
+        self.full = ""
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        self.setText(text)
+
+    def setText(self, text):
+        self.full = text
+        self.shorten()
+        self.updateGeometry()
+
+    def sizeHint(self):
+        self.ensurePolished()
+        width = self.fontMetrics().horizontalAdvance(self.full) + 2
+        return QSize(width, super().sizeHint().height())
+
+    def minimumSizeHint(self):
+        hint = self.sizeHint()
+        return QSize(min(hint.width(), 20), hint.height())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.shorten()
+
+    def shorten(self):
+        middle = Qt.TextElideMode.ElideMiddle
+        text = self.fontMetrics().elidedText(self.full, middle, self.width())
+        if text != self.text():
+            super().setText(text)
+
+
+def ask(parent, title, text, yes, no):
+    """A question whose two answers are named; True for the first one."""
+    box = QMessageBox(parent)
+    box.setWindowTitle("pdftool")
+    box.setText(title)
+    box.setInformativeText(text)
+    accept = box.addButton(yes, QMessageBox.ButtonRole.DestructiveRole)
+    look.role(accept, "bad")
+    repolish(accept)  # the box had already given it its style
+    refuse = box.addButton(no, QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(refuse)
+    box.setEscapeButton(refuse)
+    box.exec()
+    return box.clickedButton() is accept
+
+
+def tell_failure(parent, title, error):
+    """A file could not be written: what happened, and what to do."""
+    box = QMessageBox(parent)
+    box.setWindowTitle("pdftool")
+    box.setText(title)
+    box.setInformativeText(f"{error}\n\nTry again with another name or folder.")
+    box.exec()
 
 
 def ask_output(parent, title, path):
@@ -133,18 +218,12 @@ class PageDelegate(QStyledItemDelegate):
     def paint(self, painter, option, index):
         pixmap = index.data(DECORATION)
         size = pixmap.deviceIndependentSize().toSize()
-        cell = option.rect
-        page = QRect(
-            cell.x() + (cell.width() - size.width()) // 2,
-            cell.y() + PAGE_TOP + (PAGE_BOX.height() - size.height()) // 2,
-            size.width(),
-            size.height(),
-        )
-        number = QRect(
-            cell.x(), cell.y() + PAGE_TOP + PAGE_BOX.height() + 8, cell.width(), 20
-        )
+        box = QRect(option.rect.topLeft(), PAGE_BOX).translated(PAGE_LEFT, PAGE_TOP)
+        page = QRect(box.topLeft(), size)
+        page.moveCenter(box.center())
+        number = QRect(box.x() - 9, box.bottom() + 1 + NUMBER_TOP, CELL.width(), 18)
         painter.save()
-        painter.setFont(style.tabular(option.font))
+        painter.setFont(look.font("small"))
         self.draw(painter, option, index, page, number)
         painter.restore()
 
@@ -152,21 +231,36 @@ class PageDelegate(QStyledItemDelegate):
         raise NotImplementedError
 
     @staticmethod
-    def gilt(painter, page):
-        painter.setPen(QPen(QColor(style.GOLD), 2))
-        painter.drawRect(QRectF(page).adjusted(-1, -1, 1, 1))
+    def write(painter, option, number, text, strong=""):
+        """The page number, and after it what is worth saying of this page."""
+        plain, bold = look.font("small"), look.font("small", "strong")
+        text = f"{text}, " if strong else text
+        painter.setFont(plain)
+        first = painter.fontMetrics().horizontalAdvance(text)
+        painter.setFont(bold)
+        width = first + painter.fontMetrics().horizontalAdvance(strong)
+        flags = Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextDontClip
+        at = QRect(number)
+        at.setLeft(number.center().x() - width // 2 + 1)
+        painter.setPen(QColor(look.color("ink")))
+        painter.drawText(at.translated(first, 0), flags, strong)
+        painter.setFont(plain)
+        painter.setPen(QColor(look.color("muted")))
+        painter.drawText(at, flags, text)
 
     @staticmethod
     def ring(painter, option, page):
         """Outline of the page under the mouse or the keyboard."""
+        around = page.adjusted(-3, -3, 3, 3)
         focus = option.state & QStyle.StateFlag.State_HasFocus
-        if focus or option.state & QStyle.StateFlag.State_MouseOver:
-            painter.setPen(QPen(QColor(style.MUTED if focus else style.HOVER), 1))
-            painter.drawRect(QRectF(page).adjusted(-5.5, -5.5, 5.5, 5.5))
+        if focus and option.widget.by_keyboard:
+            outline(painter, around, "select", 2, 4)
+        elif option.state & QStyle.StateFlag.State_MouseOver:
+            outline(painter, around, "disabled", 1, 4)
 
 
 class PageGrid(QListWidget):
-    """Thumbnail grid; a click selects a page. Shows a drop zone when empty."""
+    """Thumbnail grid; a click selects a page. Says how to open a file when empty."""
 
     def __init__(self, delegate):
         super().__init__()
@@ -185,97 +279,77 @@ class PageGrid(QListWidget):
         self.viewport().setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setItemDelegate(delegate(self))
+        self.dropping = False
+        self.by_keyboard = False  # the ring is for the keyboard, not for a click
 
-    def resizeEvent(self, event):
-        """Centre the columns by giving the spare width to the left margin."""
-        room = self.width() - SCROLLBAR_ROOM
-        columns = max(1, room // CELL.width())
-        self.setViewportMargins(max(0, (room - columns * CELL.width()) // 2), 12, 0, 0)
-        super().resizeEvent(event)
+    def focusInEvent(self, event):
+        reasons = Qt.FocusReason
+        self.by_keyboard = event.reason() in (
+            reasons.TabFocusReason,
+            reasons.BacktabFocusReason,
+        )
+        super().focusInEvent(event)
+
+    def keyPressEvent(self, event):
+        self.by_keyboard = True
+        super().keyPressEvent(event)
+        self.viewport().update()
+
+    def mousePressEvent(self, event):
+        self.by_keyboard = False
+        super().mousePressEvent(event)
+
+    def set_dropping(self, dropping):
+        self.dropping = dropping
+        self.viewport().update()
 
     def paintEvent(self, event):
         super().paintEvent(event)
+        painter = QPainter(self.viewport())
+        area = self.viewport().rect().adjusted(PAGE_LEFT, 2, -2, -2)
+        if self.dropping:
+            outline(painter, area.adjusted(2, 2, -2, -2), "select", 2, 7)
         if self.count():
             return
-        painter = QPainter(self.viewport())
-        middle = self.viewport().rect().center().y() - 12
-        width = self.viewport().width()
-        font = QFont(self.font())
-        font.setPointSizeF(font.pointSizeF() * 1.15)
-        painter.setFont(font)
-        painter.setPen(QColor(style.INK))
+        painter.setPen(QColor(look.color("muted")))
         painter.drawText(
-            QRect(0, middle - 22, width, 24),
-            Qt.AlignmentFlag.AlignCenter,
-            "Drop a PDF here",
-        )
-        painter.setFont(self.font())
-        painter.setPen(QColor(style.MUTED))
-        painter.drawText(
-            QRect(0, middle + 6, width, 22),
-            Qt.AlignmentFlag.AlignCenter,
-            "or use Open…",
+            area,
+            Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+            "Drop a PDF here, or use Open…",
         )
 
 
 class PdfPanel(QWidget):
-    """One open PDF: header, page thumbnails, a row of tools, a line for errors."""
+    """One open PDF: its name, its page thumbnails, a row of tools, a line for errors.
+
+    Each tab lays them out.
+    """
 
     changed = Signal()
     delegate = PageDelegate
 
-    def __init__(self, role):
+    def __init__(self, name):
         super().__init__()
-        self.role = role
+        self.name = name
         self.document = None
         self.pending = []
         self.timer = QTimer(self)
         self.timer.setInterval(0)
         self.timer.timeout.connect(self.render_some)
         self.setAcceptDrops(True)
-
-        self.title = named(QLabel(role), "title")
-        title_font = self.title.font()
-        title_font.setBold(True)
-        title_font.setPointSizeF(title_font.pointSizeF() + 1)
-        self.title.setFont(title_font)
-        self.count = named(QLabel(), "muted")
+        self.title = look.role(ShortLabel(name), "section")
+        self.count = look.role(QLabel(), "muted")
+        self.count.setFont(look.font())
         self.grid = PageGrid(self.delegate)
-        self.error = named(QLabel(), "error")
-        self.error.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.error.setFixedHeight(18)
-
-        header = QHBoxLayout()
-        header.setContentsMargins(2, 16, 0, 12)
-        header.setSpacing(10)
-        header.addWidget(self.title)
-        header.addWidget(self.count)
-        header.addStretch(1)
-        header.addWidget(tab_button("Open…", self.choose))
-        self.body = QHBoxLayout()
-        self.body.setSpacing(12)
-        self.body.addWidget(self.grid, 1)
-        self.tools = QWidget()  # disabled as long as no PDF is open
+        self.error = look.role(ShortLabel(), "error")
+        self.tools = look.role(QFrame(), "clear")  # disabled as long as no PDF is open
         self.tools.setEnabled(False)
-        self.footer = QHBoxLayout(self.tools)
-        self.footer.setContentsMargins(2, 12, 0, 2)
-        self.footer.setSpacing(8)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        layout.addLayout(header)
-        layout.addLayout(self.body, 1)
-        layout.addWidget(self.tools)
-        # This line is always reserved: an error never moves the grid.
-        layout.addWidget(self.error)
-        layout.addSpacing(4)
-        repolish(self.title, empty=True)
 
     # --- file ---------------------------------------------------------------
     def choose(self):
         start = str(self.document.path.parent) if self.document else ""
         path, _ = QFileDialog.getOpenFileName(
-            self, f"Open the {self.role}", start, "PDF files (*.pdf)"
+            self, f"Open the {self.name}", start, "PDF files (*.pdf)"
         )
         if path:
             self.load(path)
@@ -285,7 +359,7 @@ class PdfPanel(QWidget):
         try:
             document = Document(path)
         except (OSError, ValueError):
-            self.error.setText(f"Cannot read {Path(path).name}")
+            self.show_error(f"Cannot read {Path(path).name}. Open another PDF.")
             return
         self.timer.stop()
         self.document = document
@@ -293,7 +367,6 @@ class PdfPanel(QWidget):
         self.title.setText(document.path.name)
         self.title.setToolTip(str(document.path))
         self.count.setText(plural(pages, "page"))
-        repolish(self.title, empty=False)
         dpr = self.devicePixelRatioF()
         self.grid.blockSignals(True)
         self.grid.clear()
@@ -311,6 +384,10 @@ class PdfPanel(QWidget):
         """Called once a new document is shown."""
         raise NotImplementedError
 
+    def show_error(self, text):
+        self.error.setText(text)
+        self.error.setToolTip(text)
+
     def render_some(self):
         dpr = self.devicePixelRatioF()
         for _ in range(RENDER_BATCH):
@@ -326,55 +403,69 @@ class PdfPanel(QWidget):
     def dragEnterEvent(self, event):
         if pdf_from(event.mimeData()):
             event.acceptProposedAction()
-            repolish(self.grid, drop=True)
+            self.grid.set_dropping(True)
 
     def dragLeaveEvent(self, event):
-        repolish(self.grid, drop=False)
+        self.grid.set_dropping(False)
 
     def dropEvent(self, event):
-        repolish(self.grid, drop=False)
+        self.grid.set_dropping(False)
         path = pdf_from(event.mimeData())
         if path:
             event.acceptProposedAction()
             self.load(path)
 
 
-class Spine(QFrame):
-    """The bar at the bottom: what will be written, and the button that writes it."""
+# --- a tab ------------------------------------------------------------------------
+class Page(QFrame):
+    """A tab: a desk, and what it puts at the right of the bar."""
 
-    def __init__(self, action, slot):
+    def __init__(self, action):
         super().__init__()
-        self.setObjectName("spine")
-        self.setFixedHeight(66)
-        self.counts = named(QLabel(), "muted")
-        font = style.tabular(self.counts.font())
-        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1)
-        self.counts.setFont(font)
-        self.total = named(QLabel(), "total")
-        font = style.tabular(self.total.font())
-        font.setPixelSize(22)
-        font.setBold(True)
-        self.total.setFont(font)
-        self.status = named(QLabel(), "muted")
-        self.button = named(tab_button(action, slot), "primary")
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(22, 12, 20, 12)
-        layout.setSpacing(14)
-        layout.addWidget(self.counts)
-        layout.addWidget(self.total)
-        layout.addStretch(1)
-        layout.addWidget(self.status)
-        layout.addWidget(self.button)
+        look.role(self, "desk")
+        self.status = look.role(ShortLabel(), "muted")
+        self.button = look.role(tab_button(action, self.save), "main")
+        self.bar_parts = [self.status, self.button]
+        self.column = QVBoxLayout(self)
+        self.column.setContentsMargins(0, 0, 0, 0)
+        self.column.setSpacing(0)
 
-    def show_summary(self, counts, total, ready):
+    def save(self):
+        raise NotImplementedError
+
+    def set_ready(self, ready):
         """`ready` is False while there is nothing (valid) to write."""
-        self.status.clear()
-        self.counts.setText(counts)
-        self.counts.setVisible(bool(counts))
-        self.total.setText(total)
-        repolish(self.total, none=not ready)
+        self.status.setText("")
         self.button.setEnabled(ready)
 
     def show_saved(self, text, path):
         self.status.setText(text)
         self.status.setToolTip(str(path))
+
+
+class Result(QFrame):
+    """Below the desk: what will be written."""
+
+    LOW = 620  # height of the tab below which only the title is shown
+
+    def __init__(self, title, body):
+        super().__init__()
+        look.role(self, "result")
+        self.title = look.role(QLabel(title), "section")
+        self.note = QLabel()
+        self.note.setFont(look.font())
+        self.body = body
+        header = QHBoxLayout()
+        header.setSpacing(look.SPACE["m"])
+        header.addWidget(self.title)
+        header.addWidget(self.note, 1)
+        column = QVBoxLayout(self)
+        column.setContentsMargins(
+            look.SIZE["page_side"], 18, look.SIZE["page_side"], 18
+        )
+        column.setSpacing(0)
+        column.addLayout(header)
+        column.addWidget(body)
+
+    def fit(self, height):
+        self.body.setVisible(height >= self.LOW)

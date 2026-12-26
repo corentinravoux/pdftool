@@ -7,18 +7,22 @@ from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
+    QFrame,
     QHBoxLayout,
+    QLabel,
     QMainWindow,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from . import style
+from . import look
 from .edit import EditPage
 from .merge import MergePage
 from .split import SplitPage
-from .widgets import named, tab_button
+from .widgets import tab_button
+
+ICON = str(Path(__file__).with_name("icon.svg"))
 
 
 class MainWindow(QMainWindow):
@@ -28,34 +32,53 @@ class MainWindow(QMainWindow):
         self.merge, self.split, self.edit = MergePage(), SplitPage(), EditPage()
         self.stack = QStackedWidget()
         self.tabs = QButtonGroup(self)
-        bar = QHBoxLayout()
-        bar.setContentsMargins(20, 10, 20, 0)
-        bar.setSpacing(22)
-        pages = [("Merge", self.merge), ("Split", self.split), ("Edit", self.edit)]
-        for i, (name, page) in enumerate(pages):
+        logo = QLabel()
+        logo.setPixmap(QIcon(ICON).pixmap(28, 28))
+        frame = look.role(QFrame(), "bar")
+        bar = QHBoxLayout(frame)
+        bar.setContentsMargins(24, 0, look.SPACE["xl"], 0)
+        bar.setSpacing(look.SPACE["m"])
+        bar.addWidget(logo)
+        bar.addWidget(look.role(QLabel("pdftool"), "name"))
+        bar.addSpacing(14)
+        tabs = QHBoxLayout()
+        tabs.setSpacing(2)
+        bar.addLayout(tabs)
+        actions = QHBoxLayout()
+        actions.setSpacing(look.SPACE["s"])
+        actions.addStretch(1)
+        bar.addLayout(actions, 1)
+        self.pages = [self.merge, self.split, self.edit]
+        for i, (name, page) in enumerate(zip(("Merge", "Split", "Edit"), self.pages)):
             self.stack.addWidget(page)
-            tab = named(tab_button(name, lambda _, i=i: self.show_tab(i)), "tab")
+            for each in page.bar_parts:
+                actions.addWidget(each)
+            tab = look.role(tab_button(name, lambda _, i=i: self.show_tab(i)), "tab")
             tab.setCheckable(True)
             tab.setToolTip(f"Ctrl+{i + 1}")
             self.tabs.addButton(tab, i)
-            bar.addWidget(tab)
+            tabs.addWidget(tab)
             shortcut = QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self)
             shortcut.activated.connect(lambda i=i: self.show_tab(i))
-        bar.addStretch(1)
         central = QWidget()
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        layout.addLayout(bar)
+        layout.addWidget(frame)
         layout.addWidget(self.stack, 1)
         self.setCentralWidget(central)
         self.setMinimumSize(820, 560)
-        self.resize(1100, 740)
+        self.resize(1240, 800)
         self.show_tab(0)
 
     def show_tab(self, index):
         self.tabs.button(index).setChecked(True)
         self.stack.setCurrentIndex(index)
+        for i, page in enumerate(self.pages):
+            for each in page.bar_parts:
+                each.setVisible(i == index)
+        if self.focusWidget() not in self.tabs.buttons():
+            self.pages[index].first.setFocus()
 
     def open_paths(self, paths):
         """Two PDFs are to be merged; a single one is ready in the three tabs."""
@@ -77,8 +100,9 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("pdftool")
     app.setDesktopFileName("pdftool")
-    app.setWindowIcon(QIcon(str(Path(__file__).with_name("icon.png"))))
-    style.apply(app)
+    app.setWindowIcon(QIcon(ICON))
+    look.apply(app)
+    app.styleHints().colorSchemeChanged.connect(lambda: look.apply(app))
     window = MainWindow()
     window.show()
     window.open_paths(sys.argv[1:3])

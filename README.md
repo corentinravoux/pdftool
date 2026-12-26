@@ -11,14 +11,15 @@ Everything stays on your computer.
 The window has three tabs. In each, open a PDF with **Open…** or drop it on the
 window. The original file is never changed unless you choose to replace it.
 
-**Merge** puts two PDFs into one, keeping only the pages you pick. Kept pages
-are framed in gold, dropped pages are dimmed and struck through. Click a page to
-drop it or take it back, or type a selection such as `1-3, 5, 8-`. The button
-between the columns swaps the two PDFs. Leave one side empty to extract pages
-from a single PDF.
+**Merge** puts two PDFs into one, keeping only the pages you pick. A page left out
+is pale and its number is struck. Click a page to drop it or take it back, or
+type a selection such as `1-3, 5, 8-`. The new file is shown below, with a mark
+where the two PDFs meet. *Swap the two files* changes their order. Leave one side
+empty to extract pages from a single PDF.
 
 **Split** cuts one PDF into several files. Click each page where a new file
-starts, type their numbers, or cut every *n* pages. The files are written in the
+starts, type their numbers, or cut every *n* pages. The names of the new files are
+shown below. They are written in the
 folder you choose, as `name_1.pdf`, `name_2.pdf`…
 
 **Edit** adds things on the pages:
@@ -29,10 +30,12 @@ folder you choose, as `name_1.pdf`, `name_2.pdf`…
   transparent.
 - *Signature…*: draw it with the mouse, a pen or a finger.
 
-Drag an addition to move it, pull its gold corner to resize a picture or a
+Drag an addition to move it, pull its corner to resize a picture or a
 signature, and press Delete to remove it. The size and the three inks apply to
 what is selected. Ctrl + wheel zooms. The text already in the PDF cannot be
 changed, and a drawn signature is a picture, not a digital certificate.
+
+The window is dark or light, as the system is.
 
 Built with Qt (PySide6) for the window and
 [pypdf](https://github.com/py-pdf/pypdf) for the files.
@@ -56,8 +59,8 @@ pip install -e .             # or ".[dev]" for the test dependencies
 On Linux, add it to the applications menu (and to "Open with" for PDFs):
 
 ```bash
-mkdir -p ~/.local/share/icons/hicolor/256x256/apps
-ln -s "$PWD/pdftool/icon.png" ~/.local/share/icons/hicolor/256x256/apps/pdftool.png
+mkdir -p ~/.local/share/icons/hicolor/scalable/apps
+ln -s "$PWD/pdftool/icon.svg" ~/.local/share/icons/hicolor/scalable/apps/pdftool.svg
 ln -s "$PWD/pdftool.desktop" ~/.local/share/applications/
 ```
 

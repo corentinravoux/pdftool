@@ -5,6 +5,8 @@ from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter, Transformation
 
+EXAMPLE = "Write for example 1-3, 5, 8-"
+
 
 def parse_pages(text, count):
     """Parse a 1-based page selection such as ``"1-3, 5, 8-"``.
@@ -38,9 +40,11 @@ def parse_pages(text, count):
             start = int(first) if first else 1
             stop = (int(last) if last else count) if dash else start
         except ValueError:
-            raise ValueError(f"not a page or a range: {part!r}") from None
-        if not 1 <= start <= stop <= count:
-            raise ValueError(f"{part!r} is not within pages 1-{count}")
+            raise ValueError(f"{part} is not a page. {EXAMPLE}") from None
+        if max(start, stop) > count:
+            raise ValueError(f"This file has {count} page{'s' if count > 1 else ''}.")
+        if not 1 <= start <= stop:
+            raise ValueError(f"{part} is not a range of pages. {EXAMPLE}")
         pages.update(range(start - 1, stop))
     return sorted(pages)
 

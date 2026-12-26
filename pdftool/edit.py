@@ -1,5 +1,6 @@
 """Edit tab: text, pictures and a drawn signature added on the pages of a PDF."""
 
+from collections import Counter
 from math import ceil
 from pathlib import Path
 
@@ -29,36 +30,41 @@ from PySide6.QtGui import (
     QPen,
 )
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QButtonGroup,
     QDialog,
     QFileDialog,
+    QFrame,
     QGraphicsItem,
     QGraphicsScene,
     QGraphicsTextItem,
     QGraphicsView,
     QHBoxLayout,
+    QLabel,
     QListWidget,
-    QMessageBox,
-    QPushButton,
     QSpinBox,
     QStyle,
     QVBoxLayout,
     QWidget,
 )
 
-from . import style
+from . import look
 from .core import stamp_pdf
 from .widgets import (
     CELL,
+    PAGE_LEFT,
     SCROLLBAR_ROOM,
+    Page,
     PageDelegate,
     PdfPanel,
-    Spine,
+    ShortLabel,
+    ask,
     ask_output,
-    named,
+    outline,
     plural,
     render_page,
     tab_button,
+    tell_failure,
 )
 
 # The scene is in points (1/72 inch), as the pages of a PDF.
@@ -68,15 +74,16 @@ SMALLEST = 12  # width of a picture, at least
 LARGEST_RENDER = 5000  # pixels on a side of a rendered page
 OVERLAY_DPI = 1200
 FONTS = ["Arial", "Liberation Sans", "Helvetica", "DejaVu Sans"]
+# onelook: ok, inks for white paper: they go into the PDF
 INKS = {"Black": "#000000", "Blue": "#1F3A93", "Red": "#C0271D"}
-CHANGED = Qt.ItemDataRole.UserRole  # True on a page that holds additions
+ADDED = Qt.ItemDataRole.UserRole  # number of additions on a page
 PICTURES = "Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff)"
 NoState = QStyle.StateFlag.State_None
 
 
 # --- what can be added ----------------------------------------------------------
 class Addition:
-    """Shared by the items put on a page: selected in gold, kept inside the page."""
+    """Shared by the items put on a page: framed when selected, kept inside the page."""
 
     def set_up(self):
         flags = QGraphicsItem.GraphicsItemFlag
@@ -107,7 +114,7 @@ class Addition:
         return super().itemChange(change, value)
 
     def draw_frame(self, painter):
-        pen = QPen(QColor(style.GOLD), 1.5)
+        pen = QPen(QColor(look.color("mark_paper")), 1.5)
         pen.setCosmetic(True)
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -265,7 +272,7 @@ class BoxItem(Addition, QGraphicsItem):
         painter.restore()
         if self.isSelected() and not self.scene().exporting:
             self.draw_frame(painter)
-            painter.fillRect(self.handle(), QColor(style.GOLD))
+            painter.fillRect(self.handle(), QColor(look.color("mark_paper")))
 
 
 class PictureItem(BoxItem):
@@ -359,10 +366,14 @@ class SignaturePad(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        # onelook: ok, white paper
         painter.fillRect(self.rect(), Qt.GlobalColor.white)
+        # onelook: ok, the line to sign on, printed on white paper
         painter.setPen(QPen(QColor("#C9C6BE"), 1))
         painter.drawLine(QPointF(40, 150.5), QPointF(self.width() - 40, 150.5))
         painter.strokePath(self.path(), ink_pen(self.colour, self.PEN))
+        edge = QRectF(self.rect()).adjusted(1, 1, -1, -1)  # white paper on white
+        outline(painter, edge, "track", 1)
 
 
 class SignatureDialog(QDialog):
@@ -370,7 +381,7 @@ class SignatureDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Draw your signature")
         self.pad = SignaturePad(colour)
-        add = named(tab_button("Add to the page", self.accept), "primary")
+        add = look.role(tab_button("Add to the page", self.accept), "main")
         add.setEnabled(False)
         add.setDefault(True)
         self.pad.signed.connect(add.setEnabled)
@@ -389,6 +400,7 @@ class SignatureDialog(QDialog):
         layout.setSpacing(16)
         layout.addWidget(self.pad)
         layout.addLayout(buttons)
+        self.pad.setFocus()
 
 
 # --- the pages --------------------------------------------------------------------
@@ -406,6 +418,7 @@ class PageItem(QGraphicsItem):
     def paint(self, painter, option, widget=None):
         if self.scene().exporting:
             return
+        # onelook: ok, white paper
         painter.fillRect(self.boundingRect(), Qt.GlobalColor.white)
         if self.image:
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
@@ -607,28 +620,53 @@ class PagesView(QGraphicsView):
 
 
 # --- the tab ----------------------------------------------------------------------
-class ChangedDelegate(PageDelegate):
-    """One page: framed in gold when something was added on it."""
+class AddedDelegate(PageDelegate):
+    """One page: framed when it is the one in view; its number says what was added."""
 
     def draw(self, painter, option, index, page, number):
-        changed = index.data(CHANGED)
-        current = option.state & QStyle.StateFlag.State_Selected
         painter.drawPixmap(page, index.data(Qt.ItemDataRole.DecorationRole))
-        if changed:
-            self.gilt(painter, page)
-        if current:
-            painter.setPen(QPen(QColor(style.INK), 1))
-            painter.drawRect(QRectF(page).adjusted(-5.5, -5.5, 5.5, 5.5))
-        else:
-            self.ring(painter, option, page)
-        painter.setPen(
-            QColor(style.GOLD if changed else style.INK if current else style.MUTED)
+        if option.state & QStyle.StateFlag.State_Selected:
+            outline(painter, page, "mark", 2.5)
+        self.ring(painter, option, page)
+        added = index.data(ADDED)
+        self.write(
+            painter, option, number, index.data(), f"{added} added" * bool(added)
         )
-        painter.drawText(number, Qt.AlignmentFlag.AlignHCenter, index.data())
+
+
+class InkButton(QAbstractButton):
+    """A dot of ink, with a ring around the one in use."""
+
+    def __init__(self, colour):
+        super().__init__()
+        self.colour = colour
+        self.setCheckable(True)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setFixedSize(30, 30)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        middle = QRectF(self.rect()).center()
+        # A line around the dot: black ink would be lost on a dark bar.
+        painter.setPen(QPen(QColor(look.color("disabled")), 1))
+        painter.setBrush(QColor(self.colour))
+        painter.drawEllipse(middle, 7, 7)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if self.isChecked():
+            painter.setPen(QPen(QColor(look.color("ink")), 2))
+            painter.drawEllipse(middle, 12, 12)
+        elif self.underMouse():
+            painter.setPen(QPen(QColor(look.color("disabled")), 1))
+            painter.drawEllipse(middle, 12, 12)
+        if self.hasFocus():
+            box = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+            painter.setPen(QPen(QColor(look.color("select")), 2))
+            painter.drawRoundedRect(box, look.CORNER["control"], look.CORNER["control"])
 
 
 class EditPanel(PdfPanel):
-    delegate = ChangedDelegate
+    delegate = AddedDelegate
 
     def __init__(self):
         super().__init__("PDF to edit")
@@ -643,51 +681,95 @@ class EditPanel(PdfPanel):
         self.view.selection_changed.connect(self.show_selection)
         self.view.page_changed.connect(self.show_current)
         self.view.placed.connect(self.place_text)
-        self.body.addWidget(self.view, 1)
+        self.lay_out()
 
-        self.text_button = tab_button("Text", self.view.set_placing)
+    def lay_out(self):
+        self.tools.setEnabled(True)  # only its controls wait for a PDF
+        look.role(self.tools, "tools").setFixedHeight(50)
+        row = QHBoxLayout(self.tools)
+        row.setContentsMargins(24, 0, look.SPACE["xl"], 0)
+        row.setSpacing(6)
+
+        self.text_button = look.role(tab_button("Text", self.view.set_placing), "small")
         self.text_button.setCheckable(True)
         self.text_button.setToolTip("Then click on the page and type")
-        self.size = QSpinBox()
+        picture = look.role(tab_button("Picture…", self.choose_picture), "small")
+        signature = look.role(tab_button("Signature…", self.draw_signature), "small")
+        self.size = look.role(QSpinBox(), "small")
         self.size.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
         self.size.setRange(4, 200)
         self.size.setValue(12)
-        self.size.setSuffix(" pt")
-        self.size.setFixedWidth(58)
-        self.size.setToolTip("Size of the text")
+        self.size.setFixedWidth(60)
+        self.size.setToolTip("Size of the text, in points")
         self.size.setAccessibleName("Size of the text")
         self.size.valueChanged.connect(self.set_size)
-        self.remove_button = tab_button("Remove", self.remove)
-        self.footer.addWidget(self.text_button)
-        self.footer.addWidget(tab_button("Picture…", self.choose_picture))
-        self.footer.addWidget(tab_button("Signature…", self.draw_signature))
-        self.footer.addSpacing(12)
-        self.footer.addWidget(self.size)
+        self.remove_button = look.role(tab_button("Remove", self.remove), "small")
+        self.remove_button.setToolTip("Delete")
+        for button in (self.text_button, picture, signature):
+            row.addWidget(button)
+        self.add_line(row)
+        row.addWidget(QLabel("Size"))
+        row.addSpacing(6)
+        row.addWidget(self.size)
+        row.addSpacing(8)
         self.inks = QButtonGroup(self)
         for name, colour in INKS.items():
-            ink = named(QPushButton(), "ink")
-            ink.setCheckable(True)
+            ink = InkButton(colour)
             ink.setChecked(colour == self.colour)
-            ink.setStyleSheet(f"background: {colour};")
             ink.setToolTip(name)
             ink.setAccessibleName(f"{name} ink")
-            ink.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             ink.clicked.connect(lambda _, c=colour: self.set_colour(c))
-            ink.colour = colour
             self.inks.addButton(ink)
-            self.footer.addWidget(ink)
-        self.footer.addSpacing(12)
-        self.footer.addWidget(self.remove_button)
-        self.footer.addStretch(1)
+            row.addWidget(ink)
+        self.add_line(row)
+        row.addWidget(self.remove_button)
+        row.addStretch(1)
+        self.info = look.role(ShortLabel(), "muted")
+        row.addWidget(self.info)
+        row.addSpacing(look.SPACE["m"])
+        self.waiting = [self.text_button, picture, signature, self.size]
+        self.waiting += [*self.inks.buttons(), self.remove_button]
         for text, name, slot in [
             ("−", "Zoom out", lambda: self.view.zoom(1 / 1.2)),
             ("+", "Zoom in", lambda: self.view.zoom(1.2)),
             ("Fit", "Fit the page to the window", self.view.fit),
         ]:
-            button = tab_button(text, slot)
+            button = look.role(
+                tab_button(text, slot), "link" if text == "Fit" else "tool"
+            )
+            if text != "Fit":  # signs, not words
+                button.setStyleSheet(f"font-size: {look.TEXT['lead']}px")
             button.setToolTip(name)
             button.setAccessibleName(name)
-            self.footer.addWidget(button)
+            self.waiting.append(button)
+            row.addWidget(button)
+        for each in self.waiting:
+            each.setEnabled(False)
+
+        self.error.setContentsMargins(look.SIZE["page_side"], 10, 20, 0)
+        self.error.hide()
+        body = QHBoxLayout()
+        body.setContentsMargins(look.SIZE["page_side"] - PAGE_LEFT, 0, 0, 0)
+        body.setSpacing(0)
+        self.pages = QVBoxLayout()
+        self.pages.setContentsMargins(0, 12, 0, 0)
+        self.pages.addWidget(self.grid)
+        body.addLayout(self.pages, 1)
+        body.addWidget(self.view, 1)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self.tools)
+        layout.addWidget(self.error)
+        layout.addLayout(body, 1)
+
+    @staticmethod
+    def add_line(row):
+        line = look.role(QFrame(), "rule")
+        line.setFixedSize(1, 20)
+        row.addSpacing(10)
+        row.addWidget(line)
+        row.addSpacing(10)
 
     # --- file ---
     def load(self, path):
@@ -698,18 +780,22 @@ class EditPanel(PdfPanel):
         """Ask before losing additions that are in no saved file."""
         if self.saved:
             return True
-        buttons = QMessageBox.StandardButton
-        answer = QMessageBox.question(
+        return ask(
             self,
             "Discard the additions?",
             f"What you added to {self.document.path.name} is not saved.",
-            buttons.Discard | buttons.Cancel,
-            buttons.Cancel,
+            "Discard",
+            "Keep them",
         )
-        return answer == buttons.Discard
+
+    def show_error(self, text):
+        super().show_error(text)
+        self.error.setVisible(bool(text))
 
     def loaded(self):
-        self.error.clear()
+        self.show_error("")
+        for each in self.waiting:
+            each.setEnabled(True)
         self.grid.setFixedWidth(CELL.width() + SCROLLBAR_ROOM + 6)
         self.view.show()
         self.view.show_pdf(self.document.pdf)
@@ -750,9 +836,9 @@ class EditPanel(PdfPanel):
         reader.setAutoTransform(True)  # photos taken with the phone upright
         image = reader.read()
         if image.isNull():
-            self.error.setText(f"Cannot read {Path(path).name}")
+            self.show_error(f"Cannot read {Path(path).name}. Choose another picture.")
             return
-        self.error.clear()
+        self.show_error("")
         if image.hasAlphaChannel():
             image = image.convertToFormat(QImage.Format.Format_ARGB32)
         page = self.view.pages[self.grid.currentRow()].size
@@ -800,40 +886,40 @@ class EditPanel(PdfPanel):
     def view_changed(self):
         additions = self.view.additions()
         self.saved = not additions
-        pages = {
+        pages = Counter(
             self.view.page_near(i.sceneBoundingRect().center()).index for i in additions
-        }
+        )
         for i in range(self.grid.count()):
-            self.grid.item(i).setData(CHANGED, i in pages)
+            self.grid.item(i).setData(ADDED, pages[i])
         self.show_selection()
+        self.show_info(pages)
         self.changed.emit()
 
+    def show_info(self, pages):
+        """The name of the file, and what was added on which pages."""
+        count = sum(pages.values())
+        if not count:
+            what = f"{plural(self.grid.count(), 'page')}, nothing added"
+        elif len(pages) == 1:
+            what = f"{plural(count, 'addition')} on page {next(iter(pages)) + 1}"
+        else:
+            what = f"{plural(count, 'addition')} on {len(pages)} pages"
+        self.info.setText(f"{self.document.path.name}, {what}")
+        self.info.setToolTip(str(self.document.path))
 
-class EditPage(QWidget):
+
+class EditPage(Page):
     def __init__(self):
-        super().__init__()
+        super().__init__("Save as…")
         self.panel = EditPanel()
         self.panel.changed.connect(self.update_summary)
-        self.spine = Spine("Save as…", self.save)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        row = QVBoxLayout()
-        row.setContentsMargins(20, 0, 20, 0)
-        row.addWidget(self.panel)
-        layout.addLayout(row, 1)
-        layout.addWidget(self.spine)
+        self.bar_parts.insert(1, tab_button("Open…", self.panel.choose))
+        self.column.addWidget(self.panel)
+        self.first = self.panel.grid  # gets the keyboard with the tab
         self.update_summary()
 
     def update_summary(self):
-        if not self.panel.document:
-            self.spine.show_summary("Open or drop a PDF", "", False)
-            return
-        count = len(self.panel.view.additions())
-        if count:
-            self.spine.show_summary("", plural(count, "addition"), True)
-        else:
-            self.spine.show_summary("Add text, a picture or a signature", "", False)
+        self.set_ready(bool(self.panel.document and self.panel.view.additions()))
 
     def save(self):
         source = self.panel.document.path
@@ -846,7 +932,7 @@ class EditPage(QWidget):
         try:
             stamp_pdf(self.panel.document.file(), self.panel.view.overlays(), output)
         except Exception as error:  # show any pypdf or file error to the user
-            QMessageBox.critical(self, "Saving failed", str(error))
+            tell_failure(self, "The new file could not be written", error)
             return
         self.panel.saved = True
-        self.spine.show_saved(f"Saved to {Path(output).name}", output)
+        self.show_saved(f"Saved to {Path(output).name}", output)
